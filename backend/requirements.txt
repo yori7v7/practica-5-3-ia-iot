@@ -1,0 +1,11 @@
+fastapi==0.165.1
+uvicorn==0.55.0
+python-multipart==0.0.34
+python-dotenv==1.2.4
+google-genai==3.7.0
+groq==1.7.0
+pydantic==2.14.4
+httpx==0.29.0
+imageio-ffmpeg==0.8.2
+starlette==1.10.0
+websockets==17.4

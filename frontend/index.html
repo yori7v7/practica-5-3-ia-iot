@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="es" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <title>IoT Voice Control</title>
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./assets/vendor/bootstrap/bootstrap.min.css">
+  <link rel="stylesheet" href="./css/styles.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">Ir a la consola</a>
+  <header class="topbar">
+    <div class="shell top-inner">
+      <a class="wordmark" href="./" aria-label="Inicio de IoT Voice Control">
+        <span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        <span>IoT <strong>Voice Control</strong></span>
+      </a>
+      <div class="top-actions">
+        <span id="mode" class="mode">Modo local</span>
+        <button id="stop" class="btn stop" type="button"><span aria-hidden="true">■</span> DETENER</button>
+      </div>
+    </div>
+  </header>
+  <main id="workspace" class="shell" tabindex="-1">
+    <section class="intro" aria-labelledby="title">
+      <p class="eyebrow">TECNM PACHUCA <span aria-hidden="true">/</span> ACTIVIDAD 5.3</p>
+      <h1 id="title">Control por voz<span>.</span></h1>
+      <p>Consola de operación del Mini RC Forklift HJ2025-1D · Unidad RC-IOT-001</p>
+    </section>
+    <div class="service-line" aria-label="Estado de los servicios">
+      <div><span>IA</span><strong id="ai-status">Sin verificar</strong></div>
+      <div><span>API</span><strong id="api-status">Sin verificar</strong></div>
+      <div><span>WSS</span><strong id="ws-status">Sin conexión</strong></div>
+      <div><span>RDS</span><strong id="db-status">Sin verificar</strong></div>
+      <button id="check" class="btn btn-outline-light btn-sm" type="button">Comprobar servicios</button>
+    </div>
+    <p id="target" class="target"></p>
+    <div class="workspace-grid">
+      <section class="surface capture" aria-labelledby="capture-title">
+        <div class="section-head">
+          <div><p class="eyebrow">ENTRADA DE AUDIO</p><h2 id="capture-title">Micrófono</h2></div>
+          <label class="provider">Proveedor
+            <select id="provider" class="form-select"><option value="groq">Groq Cloud</option><option value="gemini">Gemini</option></select>
+          </label>
+        </div>
+        <div class="wave" id="wave">
+          <canvas id="waveform" aria-hidden="true"></canvas>
+          <div class="wave-meta"><span id="capture-status">Micrófono cerrado</span><time id="elapsed">0.0 s</time></div>
+        </div>
+        <div class="controls">
+          <button id="record" type="button" class="btn btn-action"><span aria-hidden="true">●</span> Grabar</button>
+          <button id="finish" type="button" class="btn btn-outline-light" disabled>Finalizar</button>
+          <button id="cancel-audio" type="button" class="btn btn-outline-light" disabled>Cancelar</button>
+        </div>
+        <p class="help" id="privacy">Máximo 8 s y 2 MB. La grabación se enviará al proveedor externo seleccionado al finalizar.</p>
+        <details class="text-lab" open>
+          <summary>Entrada de texto · prueba local</summary>
+          <form id="text-form" class="text-form">
+            <label for="test-text" class="visually-hidden">Frase de prueba</label>
+            <input id="test-text" class="form-control" maxlength="180" placeholder="Avanza hacia la derecha" required>
+            <button id="test-button" class="btn btn-outline-light" type="submit">Probar frase</button>
+          </form>
+        </details>
+      </section>
+      <section class="surface proposal" aria-labelledby="proposal-title">
+        <div class="section-head"><div><p class="eyebrow">REVISIÓN HUMANA</p><h2 id="proposal-title">Propuesta</h2></div>
+          <span id="state" role="status" class="state">DESARMADO</span>
+        </div>
+        <p class="field-label">Transcripción</p>
+        <p id="transcript" class="transcript">Sin transcripción</p>
+        <dl class="proposal-data">
+          <div><dt>Intención</dt><dd id="intent">—</dd></div>
+          <div><dt>Código</dt><dd id="code">—</dd></div>
+          <div><dt>Duración</dt><dd id="duration">—</dd></div>
+        </dl>
+        <pre id="json" aria-label="JSON de la propuesta" tabindex="0">Sin propuesta</pre>
+        <div class="controls">
+          <button id="confirm" class="btn btn-action" type="button" disabled>Confirmar propuesta</button>
+          <button id="cancel-proposal" class="btn btn-outline-light" type="button" disabled>Cancelar propuesta</button>
+        </div>
+        <p id="feedback" class="help feedback" role="status"></p>
+      </section>
+    </div>
+    <div class="workspace-grid details-grid">
+      <section class="surface" aria-labelledby="session-title">
+        <p class="eyebrow">UNIDAD 01</p><h2 id="session-title">Sesión y despacho</h2>
+        <p id="session-status" class="help">Sin sesión de comprador</p>
+        <form id="buyer-form">
+          <div class="login-fields">
+            <label>Correo<input class="form-control" id="email" type="email" autocomplete="username" required></label>
+            <label>Contraseña<input class="form-control" id="password" type="password" autocomplete="current-password" required></label>
+          </div>
+          <div class="controls"><button type="submit" class="btn btn-outline-light" id="login">Iniciar sesión</button>
+            <button id="logout" class="btn btn-outline-light" type="button" disabled>Cerrar sesión</button></div>
+        </form>
+        <div class="safety">
+          <label class="form-check"><input class="form-check-input" id="hardware" type="checkbox" disabled> Confirmo que el ESP8266 y el vehículo están desconectados y que no hay una DEMO en curso.</label>
+          <p id="blocker" class="help"></p>
+          <div class="controls"><button id="enable-remote" class="btn btn-outline-light" type="button" disabled>Habilitar modo remoto</button>
+            <button id="enable-local" class="btn btn-outline-light" type="button" disabled>Volver a modo local</button></div>
+        </div>
+        <details><summary>Catálogo efectivo</summary><ul id="catalog" class="catalog"></ul></details>
+      </section>
+      <section class="surface monitor" aria-labelledby="monitor-title">
+        <p class="eyebrow">TELEMETRÍA</p><h2 id="monitor-title">Monitoreo</h2>
+        <dl class="telemetry">
+          <div><dt>Aceptación HTTP</dt><dd id="http">Sin solicitud</dd></div>
+          <div><dt>Evento WSS</dt><dd id="event">Sin eventos</dd></div>
+          <div><dt>Correlación</dt><dd id="match">Sin correlación</dd></div>
+          <div><dt>Latencia</dt><dd id="latency">Sin medición</dd></div>
+          <div><dt>Actuación física</dt><dd>No evaluada</dd></div>
+        </dl>
+        <h3>Consola</h3>
+        <ol id="console" class="console" role="log" aria-label="Consola de actividad" tabindex="0"></ol>
+        <a class="control-link" href="https://yori7v7.github.io/control-iot-u4/" target="_blank" rel="noopener">Abrir MONITOREO de CONTROL ↗</a>
+      </section>
+    </div>
+    <noscript>Activa JavaScript para utilizar la consola.</noscript>
+  </main>
+  <footer class="shell footer">
+    <p><strong>Diego Yorel Castelán Silva · 22200717</strong><br>Tecnológico Nacional de México, campus Pachuca</p>
+    <p>Docente · M.C. Víctor Manuel Pinedo Fernández</p>
+  </footer>
+</body>
+</html>
