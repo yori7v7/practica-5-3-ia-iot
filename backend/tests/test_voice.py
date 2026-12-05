@@ -216,3 +216,39 @@ class IntegrationDoubles(unittest.IsolatedAsyncioTestCase):
                     input=wav(0.8), capture_output=True, check=True, timeout=5,
                 )
                 self.assertTrue((await to_wav(audio.stdout, mime)).startswith(b"RIFF"))
+
+class NaturalLanguageRegression(unittest.TestCase):
+    def test_compositional_variants_across_catalog(self):
+        variants = {
+            0: "¡FRENE, porfa!", 1: "avanza", 2: "Por favor, da marcha atrás.",
+            4: "Doble suavemente hacia la IZQUIERDA.", 5: "Avance en diagonal a la izquierda.",
+            6: "Retroceda un pelín hacia la izquierda.", 8: "Voltea, por favor, hacia la derecha.",
+            9: "Avanza un poquito hacia la derecha.", 10: "Échate para atrás y hacia la derecha.",
+            16: "ENCIENDA LOS FAROS, porfis.", 32: "Cambie el modo de velocidad.",
+            64: "Inicie la demo original.", 128: "Haz sonar la corneta.",
+        }
+        for code, text in variants.items():
+            with self.subTest(code=code, text=text):
+                self.assertEqual(known_intent(text), code)
+                self.assertTrue(validate_proposal(proposal(text, code, 500 if code in PULSES else 0), set(NAMES)).valido)
+        self.assertEqual(known_intent("Avanza."), known_intent("avanza"))
+
+    def test_rejection_and_independent_ai_agreement(self):
+        for text in ("Avanza un poquito, gira a la derecha", "Avanza, retrocede",
+                     "Avanza hacia algún lado", "Por favor no avances",
+                     "¿Avanza hacia la derecha?", "Avanza a la izquierda o a la derecha",
+                     "Si puedes, avanza un poquito", "Avanza un poquito hacia la derecha…",
+                     "Avanza un poquito hacia la derecha o toca el claxon"):
+            with self.subTest(text=text):
+                self.assertIsNone(known_intent(text))
+                self.assertFalse(validate_proposal(proposal(text), set(NAMES)).valido)
+        text = "Avanza un poquito hacia la derecha."
+        self.assertFalse(validate_proposal(proposal(text, 1), set(NAMES)).valido)
+        self.assertFalse(validate_proposal(proposal(text), {0, 1, 9}).valido)
+        abstention = '{"valido":false,"transcripcion":"avanza","codigo":null,"duracion_ms":0}'
+        self.assertFalse(validate_proposal(abstention, set(NAMES), "avanza").valido)
+
+    def test_lights_are_discrete(self):
+        self.assertEqual(validate_proposal(proposal("Enciende los faros", 16, 0), {16}).duracion_ms, 0)
+        with self.assertRaises(ValueError):
+            validate_proposal(proposal("Enciende los faros", 16, 500), {16})

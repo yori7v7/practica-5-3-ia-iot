@@ -1,5 +1,5 @@
 import { AudioManager } from './audio-manager.js';
-import { checkedProposal, interpret, textProposal, voiceHealth } from './ai-client.js';
+import { checkedProposal, interpret, localGroq, textProposal, voiceHealth } from './ai-client.js';
 import { CommandController, isPulse } from './command-controller.js';
 import { COMMANDS, STOP, DEMO } from './config.js';
 import { createLabFixture } from './lab-fixture.js';
@@ -9,7 +9,7 @@ import { RemoteControl } from './remote-control.js';
 import { eligibleForRemote } from './security.js';
 import { byId, disable, log, renderProposal, set, waveform } from './ui.js';
 
-const simulated = ['localhost', '127.0.0.1'].includes(location.hostname) &&
+const simulated = !localGroq && ['localhost', '127.0.0.1'].includes(location.hostname) &&
   new URLSearchParams(location.search).get('lab') === '1';
 const enabled = simulated || (AWS_ENABLED && location.origin === PAGES_ORIGIN);
 const mock = simulated ? createLabFixture() : {};
@@ -151,19 +151,19 @@ function render() {
   const busy = transport.busy || ['GRABANDO', 'INTERPRETANDO', 'CONFIRMADO'].includes(controller.state);
   const entry = health?.[provider()];
   const mockLabel = value => simulated ? value + ' · simulado' : value;
-  set('target', simulated ? 'Laboratorio en memoria · IA fija, API, WSS y RDS simulados · usa datos ficticios.'
+  set('target', localGroq ? 'Validación local · Groq real · sin conexión con AWS ni despacho remoto.' : simulated ? 'Laboratorio en memoria · IA fija, API, WSS y RDS simulados · usa datos ficticios.'
     : enabled ? 'AWS · API y WSS de la unidad autorizada.' : 'Simulación local · la fase inicial deshabilita la escritura en AWS.');
-  set('mode', transport.remote ? mockLabel('Modo remoto') : 'Modo local');
-  set('ai-status', simulated ? 'Doble de IA' : auxOK === false ? 'Auxiliar no disponible'
+  set('mode', localGroq ? 'Local · Groq real' : transport.remote ? mockLabel('Modo remoto') : 'Modo local');
+  set('ai-status', localGroq && entry?.conectividad === 'respuesta_observada' ? 'Groq · respuesta real' : simulated ? 'Doble de IA' : auxOK === false ? 'Auxiliar no disponible'
     : !entry ? 'Sin verificar' : !entry.configurado ? 'Proveedor sin configurar'
       : ({ no_verificada: 'Configurado · sin conexión verificada', respuesta_observada: 'Respuesta observada',
         fallo_observado: 'Fallo observado' })[entry.conectividad]);
-  set('api-status', mockLabel(lab.api));
-  set('db-status', mockLabel(lab.database));
-  set('ws-status', mockLabel(lab.ws));
+  set('api-status', localGroq ? 'Sin conexión con AWS' : mockLabel(lab.api));
+  set('db-status', localGroq ? 'Fuera de la prueba' : mockLabel(lab.database));
+  set('ws-status', localGroq ? 'Fuera de la prueba' : mockLabel(lab.ws));
   for (const id of ['http', 'event', 'match', 'latency']) set(id, transport[id]);
-  set('session-status', lab.feedback || 'Sin sesión de comprador');
-  set('blocker', transport.remote ? 'Modo remoto habilitado para esta sesión.' :
+  set('session-status', localGroq ? 'Laboratorio de micrófono · sin sesión de comprador' : lab.feedback || 'Sin sesión de comprador');
+  set('blocker', localGroq ? 'La confirmación y DETENER actúan solo sobre la simulación local.' : transport.remote ? 'Modo remoto habilitado para esta sesión.' :
     busy ? 'Espera a que termine la orden activa.' : transport.needsStop ? 'DETENER quedó sin confirmar. Pulsa DETENER para reintentar manualmente.' : lab.remoteBlocker() || 'Condiciones de despacho verificadas.');
   set('privacy', simulated ? 'Captura de micrófono real. El laboratorio usa una frase fija y descarta el audio sin enviarlo.'
     : 'Máximo 8 s y 2 MB. Al finalizar, el audio se enviará a ' + (provider() === 'groq' ? 'Groq Cloud' : 'Gemini') + '.');
@@ -264,7 +264,7 @@ click('logout', () => void lab.logout(() => {
 }));
 click('check', () => {
   if (!simulated) void diagnoseVoice();
-  void lab.health();
+  if (!localGroq) void lab.health();
 });
 listen('hardware', 'change', event => {
   lab.hardwareOff = event.target.checked;
@@ -286,7 +286,8 @@ addEventListener('offline', () => lab.offline());
 addEventListener('resize', () => { if (!recording) waveform(); });
 setInterval(() => lab.check(transport.remote), 1000);
 
-log(simulated ? 'Laboratorio listo. Doble de IA con frase fija.' : 'Modo local listo.');
+if (localGroq) disable('provider', true);
+log(localGroq ? 'Validación local de Groq real lista.' : simulated ? 'Laboratorio listo. Doble de IA con frase fija.' : 'Modo local listo.');
 waveform();
 render();
 if (!simulated) void diagnoseVoice();

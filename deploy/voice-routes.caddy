@@ -1,0 +1,12 @@
+# Bloque candidato para el Caddyfile 4.3 de referencia.
+# Integrar en el bloque instalado del mismo host, conservando sus demás directivas.
+100-30-4-62.nip.io {
+	@iotVoice path /voice/health /voice/interpret
+	handle @iotVoice {
+		reverse_proxy 127.0.0.1:8001
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8000
+	}
+}

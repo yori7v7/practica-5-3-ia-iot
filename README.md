@@ -45,7 +45,7 @@ Desde la raíz, ejecuta frontend y backend en dos terminales. En Windows usa un 
 - [Consola local](http://127.0.0.1:4173/practica-5-3-ia-iot/). Usa **Entrada de texto · prueba local**, confirma y observa el pulso simulado o DETENER. **Comprobar servicios** consulta el auxiliar local y los GET públicos de API y RDS.
 - [Laboratorio en memoria](http://127.0.0.1:4173/practica-5-3-ia-iot/?lab=1). Usa `comprador@example.test` con una contraseña ficticia. Comprueba servicios, confirma la desconexión y habilita el remoto simulado. Al finalizar la grabación, el doble devuelve una frase fija y descarta el audio. Los resultados de REST, RDS y WSS se identifican como simulados.
 - [Salud del auxiliar](http://127.0.0.1:8001/voice/health) y [OpenAPI](http://127.0.0.1:8001/voice/openapi.json). `configurado` indica presencia de clave. `conectividad` empieza como `no_verificada` y refleja el último resultado observado del proveedor. Consultar salud no consume cuota.
-- La conexión con comprador real está deshabilitada en este commit. El código 4.3 de referencia admite CORS de loopback únicamente en desarrollo y acepta el origen GitHub Pages en producción.
+- La conexión con comprador real está deshabilitada en el árbol de trabajo. El workflow manual puede habilitarla solo en el artefacto publicado tras autorizar la integración. El código 4.3 de referencia admite CORS de loopback únicamente en desarrollo y acepta el origen GitHub Pages en producción.
 
 ## Proveedores y claves para la fase siguiente
 
@@ -83,13 +83,13 @@ Groq documenta STT, JSON estricto y cuotas Free para estos modelos. Gemini docum
 | Activa la demostración | 64 | DEMO_ORIGINAL, exclusivamente local |
 | Toca el claxon | 128 | CLAXON |
 
-Los desplazamientos y el claxon usan una ventana lógica de 500 a 1000 ms y STOP al finalizar. Las funciones discretas tienen duración cero. Para una solicitud inválida el resultado es `{"valido":false,"transcripcion":"","codigo":null,"duracion_ms":0}`, con transcripción si está disponible. Las diagonales requieren ambas capacidades y los pulsos requieren DETENER autorizado.
+Los desplazamientos y el claxon usan una ventana lógica de 500 a 1000 ms y STOP al finalizar. Las funciones discretas tienen duración cero. Para LUCES (16), cero indica una solicitud discreta de cambio de luces. No programa un pulso ni un DETENER automático. La propuesta no representa el estado previo o resultante de los faros. Para una solicitud inválida el resultado es `{"valido":false,"transcripcion":"","codigo":null,"duracion_ms":0}`, con transcripción si está disponible. Las diagonales requieren ambas capacidades y los pulsos requieren DETENER autorizado.
 
 ## Seguridad y verificación
 
 La aplicación inicia local y DESARMADA. Los estados GRABANDO, INTERPRETANDO, PROPUESTA, CONFIRMADO y ERROR reflejan la operación en curso. La propuesta caduca en 30 s. STOP y los cambios de contexto descartan respuestas obsoletas. El modo remoto requiere comprador, catálogo vigente, STOP autorizado, estado inhibido o sin dispositivo, DEMO original inactiva y sin pendiente, confirmación humana y una instantánea WSS. Una DEMO programada observada desarma. STOP se serializa detrás de un POST en curso, con el resultado HTTP visible. Un timeout del navegador puede ocurrir después del registro en servidor. La duración lógica puede alargarse por latencia o suspensión del navegador y carece de interpretación física.
 
-Se limitan seis interpretaciones por comprador por minuto y una concurrente por proceso. Las credenciales y resultados se manejan en memoria. La aplicación no persiste audio ni transcripciones. UI segura mediante `textContent`. Una frase válida con redacción inédita puede ser rechazada por la gramática. La inteligibilidad y la compatibilidad en dispositivos físicos quedan para el ensayo humano.
+Se limitan seis interpretaciones por comprador por minuto y una concurrente por proceso. Las credenciales y resultados se manejan en memoria. La aplicación no persiste audio ni transcripciones. UI segura mediante `textContent`. Una frase válida con redacción inédita puede ser rechazada por la gramática. El ensayo humano con micrófono físico y Groq real quedó aprobado para los 13 comandos y seis rechazos, además de las confirmaciones y STOP en simulación. El usuario aceptó los HTTP 502 intermitentes por JSON inválido del proveedor. Se recuperó repitiendo manualmente la grabación. La comprobación en móviles físicos, Gemini y AWS se documenta como pendiente.
 
     & .\backend\.venv\Scripts\python.exe -m unittest discover -s backend/tests -v
     npm test
@@ -101,3 +101,25 @@ Se limitan seis interpretaciones por comprador por minuto y una concurrente por 
 En la integración futura, CONTROL puede arbitrar de manera exclusiva voz, joystick, visión y sensores. Antes de transferir el control, invalida las propuestas, inicia STOP con la fuente anterior y verifica su resultado. Si queda incierto, permanece desarmado. La nueva fuente requiere habilitación humana.
 
 Destinos previstos: [repositorio](https://github.com/yori7v7/practica-5-3-ia-iot) · [GitHub Pages](https://yori7v7.github.io/practica-5-3-ia-iot/).
+
+## Validación local con Groq real
+
+Con AWS apagado, ejecutar solo el laboratorio dedicado desde la raíz. Sirve la
+interfaz y la ruta de voz en un único origen. La API de comprador 4.3 conserva
+su autenticación y esta ruta de laboratorio no forma parte del servicio que se
+publicaría. El laboratorio exige loopback, Host, Origin de POST y una política de
+conexiones locales en el navegador. Solo Groq recibe audio. Ni API, RDS ni WSS de
+AWS participan. La confirmación y DETENER afectan a la simulación local y no
+generan peticiones de movimiento.
+
+    Set-Location 'C:\Users\alf13\Documents\practica-5-3-ia-iot'
+    & .\backend\.venv\Scripts\python.exe -m uvicorn backend.groq_lab:create_lab --factory --host 127.0.0.1 --port 8002 --no-proxy-headers --no-access-log
+
+Abrir [Groq real en loopback](http://127.0.0.1:8002/). Verifica el aviso **Groq real**.
+Pulsa **Grabar**, concede permiso, pronuncia una frase y pulsa **Finalizar**.
+Usa las 13 frases de la tabla para comparar transcripción, nombre y código.
+Haz una pausa si llegas al límite local de seis cargas por minuto. Prueba una
+negación, una orden múltiple, una frase ambigua y silencio. En una orden
+válida, confirma una sola vez. Prueba **Cancelar propuesta** y pulsa **DETENER**
+mientras hay una propuesta o el pulso local está activo. Para probar los dobles
+de REST/WSS e IA, arranca aparte el servidor de 4173 y usa su URL con ?lab=1.

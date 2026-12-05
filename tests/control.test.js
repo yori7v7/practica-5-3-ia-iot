@@ -193,3 +193,13 @@ test('DETENER incierto permite un intento manual sin rearmar ni reenviar', async
   assert.equal(remote.needsStop, false);
   assert.equal(remote.remote, false);
 });
+
+test('normalizacion de cortesía e intensidad en el laboratorio textual', () => {
+  assert.equal(textProposal('Avanza un poquito hacia la derecha.', phrases).codigo, 9);
+  assert.equal(textProposal('¡POR FAVOR, retroceda un pelín hacia la IZQUIERDA!', phrases).codigo, 6);
+  assert.equal(textProposal('Voltea, por favor, hacia la derecha.', phrases).codigo, 8);
+  assert.equal(textProposal('Avanza un poquito, toca el claxon.', phrases).valido, false);
+  assert.equal(textProposal('Por favor, no avances un poquito.', phrases).valido, false);
+  assert.equal(textProposal('¿Avanza hacia la derecha?', phrases).valido, false);
+  assert.equal(textProposal('Encienda los faros, porfis.', phrases).duracion_ms, 0);
+});

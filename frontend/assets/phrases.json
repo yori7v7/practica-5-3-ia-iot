@@ -1,15 +1,15 @@
 [
-  [0, "Detente", "detente|deten(?:te| el vehiculo)?|para(?: el vehiculo)?|alto|frena|stop"],
-  [1, "Avanza un poquito", "avanza|adelante|(?:ve|muevete) hacia (?:de)?lante|avanza hacia (?:de)?lante"],
-  [2, "Échate para atrás", "retrocede|atras|(?:ve|echate|muevete) (?:para|hacia) atras"],
-  [4, "Gira a la izquierda", "(?:gira|dobla|voltea) (?:a|hacia) la izquierda|izquierda"],
-  [5, "Avanza hacia la izquierda", "(?:avanza|ve hacia (?:de)?lante y) (?:a|hacia) la izquierda"],
-  [6, "Retrocede a la izquierda", "(?:retrocede|ve hacia atras y) (?:a|hacia) la izquierda"],
-  [8, "Gira a la derecha", "(?:gira|dobla|voltea) (?:a|hacia) la derecha|derecha"],
-  [9, "Ve hacia delante y a la derecha", "(?:avanza|ve hacia (?:de)?lante y) (?:a|hacia) la derecha"],
-  [10, "Retrocede hacia la derecha", "(?:retrocede|ve hacia atras y) (?:a|hacia) la derecha"],
-  [16, "Prende las luces", "(?:prende|enciende|activa|alterna) las luces"],
-  [32, "Cambia la velocidad", "(?:cambia|alterna|ajusta) la velocidad"],
-  [64, "Activa la demostración", "(?:activa|inicia|ejecuta) la (?:demo|demostracion)(?: original)?"],
-  [128, "Toca el claxon", "(?:toca|suena|activa) (?:el claxon|la bocina)|pita"]
+  [0, "Detente", "detente|detengase|deten(?:te| el vehiculo)?|para(?:te| el vehiculo)?|pare|alto|frena|frene|stop"],
+  [1, "Avanza un poquito", "avanza|avance|adelante|(?:ve|vaya|muevete|muevase|sigue|avanza|avance) (?:hacia |para )?(?:adelante|delante|al frente)"],
+  [2, "Échate para atrás", "retrocede|retroceda|reversa|atras|(?:ve|vaya|echate|muevete|retrocede|retroceda) (?:para |hacia )?atras|da marcha atras"],
+  [4, "Gira a la izquierda", "(?:gira|gire|dobla|doble|voltea|ve) (?:a|hacia) la izquierda|izquierda"],
+  [5, "Avanza hacia la izquierda", "(?:avanza|avance|(?:avanza|avance|ve|vaya|muevete) (?:hacia |para )?(?:adelante|delante|al frente)(?: y)?) (?:a|hacia) la izquierda|(?:avanza|avance) en diagonal (?:a|hacia) la izquierda"],
+  [6, "Retrocede a la izquierda", "(?:retrocede|retroceda|(?:ve|vaya|echate|retrocede|retroceda) (?:hacia |para )?atras(?: y)?) (?:a|hacia) la izquierda|(?:retrocede|retroceda) en diagonal (?:a|hacia) la izquierda"],
+  [8, "Gira a la derecha", "(?:gira|gire|dobla|doble|voltea|ve) (?:a|hacia) la derecha|derecha"],
+  [9, "Ve hacia delante y a la derecha", "(?:avanza|avance|(?:avanza|avance|ve|vaya|muevete) (?:hacia |para )?(?:adelante|delante|al frente)(?: y)?) (?:a|hacia) la derecha|(?:avanza|avance) en diagonal (?:a|hacia) la derecha"],
+  [10, "Retrocede hacia la derecha", "(?:retrocede|retroceda|(?:ve|vaya|echate|retrocede|retroceda) (?:hacia |para )?atras(?: y)?) (?:a|hacia) la derecha|(?:retrocede|retroceda) en diagonal (?:a|hacia) la derecha"],
+  [16, "Prende las luces", "(?:prende|prenda|enciende|encienda|activa|alterna|cambia) (?:las luces|los faros)"],
+  [32, "Cambia la velocidad", "(?:cambia|cambie|alterna|ajusta) (?:la velocidad|el modo de velocidad)"],
+  [64, "Activa la demostración", "(?:activa|active|inicia|inicie|ejecuta) la (?:demo|demostracion)(?: original)?"],
+  [128, "Toca el claxon", "(?:toca|toque|suena|activa|haz sonar) (?:el claxon|la bocina|la corneta)|pita"]
 ]

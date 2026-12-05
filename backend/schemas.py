@@ -15,17 +15,23 @@ NAMES = dict(zip((row[0] for row in PHRASES), (
 ), strict=True))
 DIAGONALS = {5: {1, 4}, 6: {2, 4}, 9: {1, 8}, 10: {2, 8}}
 PULSES = {1, 2, 4, 5, 6, 8, 9, 10, 128}
-PATTERNS = [(code, re.compile(r"(?:por favor,? )?(?:" + pattern +
-                             r")(?: (?:un poco|un poquito|tantito|por favor))?"))
-            for code, _, pattern in PHRASES]
+PATTERNS = [(code, re.compile(pattern)) for code, _, pattern in PHRASES]
+COURTESY = r"(?:por favor|porfa|porfis)"
+INTENSITY = re.compile(r"(?<!\S)(?:un poquito|un poco|un pelin|un tantito|tantito|ligeramente|suavemente|despacito)(?!\S)")
+
+
+def normalize_intent(transcript: str) -> str:
+    if "..." in transcript or "…" in transcript:
+        return ""
+    normalized = unicodedata.normalize("NFD", transcript.lower())
+    words = "".join(ch for ch in normalized if not unicodedata.combining(ch))
+    words = " ".join(words.strip(" \t\r\n.!¡").split())
+    words = re.sub(r"^" + COURTESY + r",?\s+|(?:,\s*|\s+)" + COURTESY + r"$|,\s*" + COURTESY + r",", " ", words)
+    return " ".join(INTENSITY.sub(" ", words).split())
 
 
 def known_intent(transcript: str) -> int | None:
-    if '...' in transcript or '…' in transcript:
-        return None
-    normalized = unicodedata.normalize("NFD", transcript.lower())
-    normalized = "".join(ch for ch in normalized if not unicodedata.combining(ch))
-    normalized = " ".join(normalized.strip(" \t\r\n.!¡").split())
+    normalized = normalize_intent(transcript)
     return next((code for code, pattern in PATTERNS if pattern.fullmatch(normalized)), None)
 
 

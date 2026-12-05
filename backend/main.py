@@ -55,6 +55,41 @@ async def read_form(request: Request):
         raise HTTPException(422, "Formulario de audio inválido.") from exc
 
 
+async def interpret_audio(request, adapters, codes, checks, decode=to_wav, ai_timeout=22):
+    try:
+        form = await read_form(request)
+    except TimeoutError as exc:
+        raise HTTPException(408, "Carga de audio fuera de tiempo.") from exc
+    try:
+        audio, provider = form.get("audio"), form.get("proveedor")
+        if (len(form.multi_items()) != 2 or not isinstance(audio, UploadFile)
+                or not isinstance(provider, str) or provider not in checks):
+            raise HTTPException(422, "Se requiere audio y un proveedor permitido.")
+        if provider not in adapters:
+            raise HTTPException(503, "Proveedor no configurado.")
+        wav = await decode(await audio.read(MAX_BYTES + 1), audio.content_type or "")
+    finally:
+        await form.close()
+    if wav is None:
+        return rejected()
+    try:
+        async with asyncio.timeout(ai_timeout):
+            raw, transcript = await adapters[provider].interpret(wav)
+    except Exception as exc:
+        status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+        checks[provider] = "fallo_observado"
+        if status == 429:
+            raise HTTPException(429, "Cuota del proveedor agotada. Cambia de proveedor manualmente o espera.") from exc
+        if isinstance(exc, (TimeoutError, TimeoutException)) or "timeout" in type(exc).__name__.lower() or status in {408, 504}:
+            raise HTTPException(504, "El proveedor agotó el tiempo de espera.") from exc
+        raise HTTPException(502, "El proveedor no completó la interpretación.") from exc
+    checks[provider] = "respuesta_observada"
+    try:
+        return validate_proposal(raw, codes, transcript)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(502, "JSON del proveedor inválido.") from exc
+
+
 def create_app(*, authorization=authorize, providers=None, decode=to_wav, clock=time.monotonic, ai_timeout=22):
     app = FastAPI(title="IoT Voice Control", docs_url="/voice/docs", openapi_url="/voice/openapi.json",
                   redoc_url=None, swagger_ui_oauth2_redirect_url=None)
@@ -106,38 +141,7 @@ def create_app(*, authorization=authorize, providers=None, decode=to_wav, clock=
         window.append(now)
         active.add(user)
         try:
-            try:
-                form = await read_form(request)
-            except TimeoutError as exc:
-                raise HTTPException(408, "Carga de audio fuera de tiempo.") from exc
-            try:
-                audio, provider = form.get("audio"), form.get("proveedor")
-                if (len(form.multi_items()) != 2 or not isinstance(audio, UploadFile)
-                        or not isinstance(provider, str) or provider not in checks):
-                    raise HTTPException(422, "Se requiere audio y un proveedor permitido.")
-                if provider not in adapters:
-                    raise HTTPException(503, "Proveedor no configurado.")
-                wav = await decode(await audio.read(MAX_BYTES + 1), audio.content_type or "")
-            finally:
-                await form.close()
-            if wav is None:
-                return rejected()
-            try:
-                async with asyncio.timeout(ai_timeout):
-                    raw, transcript = await adapters[provider].interpret(wav)
-            except Exception as exc:
-                status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
-                checks[provider] = "fallo_observado"
-                if status == 429:
-                    raise HTTPException(429, "Cuota del proveedor agotada. Cambia de proveedor manualmente o espera.") from exc
-                if isinstance(exc, (TimeoutError, TimeoutException)) or "timeout" in type(exc).__name__.lower() or status in {408, 504}:
-                    raise HTTPException(504, "El proveedor agotó el tiempo de espera.") from exc
-                raise HTTPException(502, "El proveedor no completó la interpretación.") from exc
-            checks[provider] = "respuesta_observada"
-            try:
-                return validate_proposal(raw, codes, transcript)
-            except (ValueError, TypeError) as exc:
-                raise HTTPException(502, "JSON del proveedor inválido.") from exc
+            return await interpret_audio(request, adapters, codes, checks, decode, ai_timeout)
         finally:
             active.discard(user)
 

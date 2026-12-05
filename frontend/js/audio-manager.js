@@ -83,7 +83,6 @@ export class AudioManager {
     if (run?.recorder?.state !== 'recording') return;
     clearTimeout(run.limit);
     run.recorder.stop();
-    run.stream.getTracks().forEach(track => track.stop());
   }
 
   cancel() {

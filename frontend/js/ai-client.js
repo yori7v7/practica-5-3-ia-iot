@@ -3,7 +3,8 @@ import { allowedDuration, isPulse } from './command-controller.js';
 import { API_BASE } from './remote-config.js';
 
 const loopback = ['127.0.0.1', 'localhost'].includes(globalThis.location?.hostname);
-const base = loopback ? 'http://127.0.0.1:8001' : API_BASE;
+export const localGroq = globalThis.location?.origin === 'http://127.0.0.1:8002';
+const base = localGroq ? '/voice/lab' : loopback ? 'http://127.0.0.1:8001/voice' : API_BASE + '/voice';
 
 export function checkedProposal(value) {
   if (!value || Object.keys(value).sort().join() !== 'codigo,duracion_ms,transcripcion,valido' ||
@@ -19,16 +20,18 @@ export function textProposal(text, phrases) {
   if (text.includes('...') || text.includes('…')) {
     return { valido: false, transcripcion: text, codigo: null, duracion_ms: 0 };
   }
+  const courtesy = '(?:por favor|porfa|porfis)';
   const normalized = text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
-    .replace(/^[\s.!¡]+|[\s.!¡]+$/g, '').replace(/\s+/g, ' ');
-  const code = phrases.find(([, , pattern]) =>
-    new RegExp('^(?:por favor,? )?(?:' + pattern + ')(?: (?:un poco|un poquito|tantito|por favor))?$').test(normalized)
-  )?.[0];
+    .replace(/^[\s.!¡]+|[\s.!¡]+$/g, '').replace(/\s+/g, ' ')
+    .replace(new RegExp('^' + courtesy + ',?\\s+|(?:,\\s*|\\s+)' + courtesy + '$|,\\s*' + courtesy + ',', 'g'), ' ')
+    .replace(/(?<!\S)(?:un poquito|un poco|un pelin|un tantito|tantito|ligeramente|suavemente|despacito)(?!\S)/g, ' ')
+    .trim().replace(/\s+/g, ' ');
+  const code = phrases.find(([, , pattern]) => new RegExp('^(?:' + pattern + ')$').test(normalized))?.[0];
   return { valido: code !== undefined, transcripcion: text, codigo: code ?? null, duracion_ms: isPulse(code) ? 500 : 0 };
 }
 
 export async function voiceHealth() {
-  const response = await fetch(base + '/voice/health', { signal: AbortSignal.timeout(2500), cache: 'no-store' });
+  const response = await fetch(base + '/health', { signal: AbortSignal.timeout(2500), cache: 'no-store' });
   const data = await response.json();
   if (!response.ok || data.status !== 'ok' || !['groq', 'gemini'].every(
     provider => typeof data.providers?.[provider]?.configurado === 'boolean' &&
@@ -38,15 +41,15 @@ export async function voiceHealth() {
 }
 
 export async function interpret(blob, provider, token, signal) {
-  if (!token) throw new Error('Inicia sesión como comprador para usar un proveedor real.');
+  if (!localGroq && !token) throw new Error('Inicia sesión como comprador para usar un proveedor real.');
   if (blob.size <= 0 || blob.size > MAX_AUDIO_BYTES) throw new Error('Tamaño de audio fuera de rango.');
   const data = new FormData();
   const extension = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a' };
   data.append('audio', blob, 'voz.' + (extension[blob.type.split(';')[0]] ?? 'wav'));
   data.append('proveedor', provider);
   try {
-    const response = await fetch(base + '/voice/interpret', {
-      method: 'POST', body: data, headers: { Authorization: 'Bearer ' + token },
+    const response = await fetch(base + '/interpret', {
+      method: 'POST', body: data, headers: localGroq ? {} : { Authorization: 'Bearer ' + token },
       signal: AbortSignal.any([signal, AbortSignal.timeout(46000)]),
       credentials: 'omit', redirect: 'error', cache: 'no-store',
     });
