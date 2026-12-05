@@ -1,4 +1,6 @@
-# Despliegue preparado · EC2 Windows Server y GitHub Pages
+# Instalación inicial · EC2 Windows Server y GitHub Pages
+
+Para el servicio ya instalado, sigue la [actualización final y reversible](actualizacion-final.md).
 
 Ejecutar este procedimiento únicamente durante la ventana autorizada. Para esta preparación se eligió transferir un ZIP por el canal RDP existente, ejecutar Uvicorn como una tarea propia de Windows con identidad Local Service y publicar Pages con un workflow manual. Las rutas y el archivo Caddy reales se comprobarán en la instancia. El candidato parte del Caddyfile estable 4.3. [Transferencia por RDP](https://docs.aws.amazon.com/us_en/AWSEC2/latest/UserGuide/connect-to-linux-instanceWindowsFileTransfer.html) · [Caddy de referencia](https://github.com/yori7v7/vehiculo_iot_api_dev/blob/4561b8aee97587b4eb77c17bb09692e6f1ca861f/deploy/windows/Caddyfile)
 

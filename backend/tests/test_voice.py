@@ -5,6 +5,7 @@ import struct
 import subprocess
 import unittest
 import wave
+from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
 
@@ -16,8 +17,8 @@ from fastapi.testclient import TestClient
 from backend import access
 from backend.audio import MAX_BYTES, to_wav
 from backend.main import create_app
-from backend.providers import GeminiAdapter, GroqAdapter
-from backend.schemas import NAMES, PHRASES, PULSES, known_intent, validate_proposal
+from backend.providers import GeminiAdapter, GroqAdapter, ProviderFailure, interpret_groq_text
+from backend.schemas import Intent, NAMES, PHRASES, PULSES, known_intent, validate_proposal
 
 TOKEN = "x" * 43
 HEADERS = {"Authorization": "Bearer " + TOKEN}
@@ -144,13 +145,13 @@ class ServerTests(unittest.TestCase):
 class IntegrationDoubles(unittest.IsolatedAsyncioTestCase):
     async def test_groq_calls_in_order_with_json_schema(self):
         transcribe = AsyncMock(return_value=NS(text="Avanza hacia la derecha"))
-        complete = AsyncMock(return_value=NS(choices=[NS(message=NS(content=proposal()))]))
+        complete = AsyncMock(return_value=NS(choices=[NS(finish_reason="stop", message=NS(content='{"codigo":9}'))]))
         combined = unittest.mock.Mock()
         combined.attach_mock(transcribe, "stt")
         combined.attach_mock(complete, "llm")
         client = NS(audio=NS(transcriptions=NS(create=transcribe)), chat=NS(completions=NS(create=complete)))
         output, transcript = await GroqAdapter(client, "whisper-large-v3-turbo", "openai/gpt-oss-20b").interpret(b"wav")
-        self.assertEqual(output, proposal())
+        self.assertEqual(output.model_dump(), {"codigo": 9})
         self.assertEqual(transcript, "Avanza hacia la derecha")
         self.assertEqual([call[0] for call in combined.mock_calls], ["stt", "llm"])
         self.assertEqual(transcribe.call_args.kwargs["language"], "es")
@@ -252,3 +253,268 @@ class NaturalLanguageRegression(unittest.TestCase):
         self.assertEqual(validate_proposal(proposal("Enciende los faros", 16, 0), {16}).duracion_ms, 0)
         with self.assertRaises(ValueError):
             validate_proposal(proposal("Enciende los faros", 16, 500), {16})
+
+class ExtendedSemantics(unittest.TestCase):
+    cases = json.loads((Path(__file__).resolve().parents[2] / "tests/fixtures/voice-cases.json").read_text(encoding="utf-8"))
+
+    def test_variants_and_all_eight_opposites(self):
+        for code, *phrases in self.cases["commands"] + self.cases["opposition"]:
+            for phrase in phrases:
+                with self.subTest(phrase=phrase):
+                    result = validate_proposal(proposal(phrase, code, 500 if code in PULSES else 0), set(NAMES))
+                    self.assertEqual(result.codigo, code)
+
+    def test_extended_timing_is_exact_and_ignores_the_directional_model_duration(self):
+        for phrase, code, duration in self.cases["extended"]:
+            with self.subTest(phrase=phrase):
+                raw = proposal(phrase, code if code is not None else 16, 875 if code in PULSES and code != 128 else duration)
+                result = validate_proposal(raw, set(NAMES), mode="extendido")
+                self.assertEqual((result.codigo, result.duracion_ms), (code, duration))
+
+    def test_negative_corpus_even_when_provider_reports_a_command(self):
+        for phrase in self.cases["rejected"]:
+            with self.subTest(phrase=phrase):
+                raw = proposal(phrase, 1)
+                self.assertFalse(validate_proposal(raw, set(NAMES), mode="extendido").valido)
+        # The forbidden duration cannot turn a correct discrete classification into an action.
+        for code, phrase in ((128, "Toca el claxon durante cinco segundos"),
+                             (16, "Enciende las luces por cinco segundos"), (64, "Inicia la demo durante diez segundos")):
+            self.assertFalse(validate_proposal(proposal(phrase, code, 500 if code == 128 else 0), set(NAMES),
+                                               mode="extendido").valido)
+
+    def test_mode_permissions_and_stt_are_authoritative(self):
+        text = "Haz lo contrario a avanzar hacia la derecha durante 750 ms"
+        raw = proposal("Retrocede hacia la izquierda", 6, 999)
+        self.assertEqual(validate_proposal(raw, {0, 2, 4, 6}, text).duracion_ms, 750)
+        self.assertFalse(validate_proposal(raw, {0, 2, 6}, text, "extendido").valido)
+        self.assertFalse(validate_proposal(raw, {2, 4, 6}, text, "extendido").valido)
+        self.assertFalse(validate_proposal(proposal(text, 9), set(NAMES), mode="extendido").valido)
+        self.assertFalse(validate_proposal(raw, set(NAMES), "No retrocedas", "extendido").valido)
+        self.assertFalse(validate_proposal(raw, set(NAMES), text.replace("750 ms", "siete segundos")).valido)
+        self.assertEqual(validate_proposal(raw, set(NAMES)).duracion_ms, 500)
+        self.assertEqual(validate_proposal(proposal("Toca la bocina", 128, 900), {0, 128},
+                                           mode="extendido").duracion_ms, 900)
+
+    def test_http_contract_accepts_optional_mode_and_rejects_invalid_form(self):
+        verify = AsyncMock(return_value=(4, set(NAMES)))
+        adapter = NS(interpret=AsyncMock(return_value=(proposal(), "Avanza hacia la derecha")))
+        client = TestClient(create_app(authorization=verify, providers={"groq": adapter}, decode=AsyncMock(return_value=b"wav")))
+
+        def submit(fields):
+            return client.post("/voice/interpret", headers=HEADERS, data=fields,
+                               files={"audio": ("voz.wav", b"stub", "audio/wav")})
+
+        self.assertEqual(submit({"proveedor": "groq", "modo": "extendido"}).json()["duracion_ms"], 5000)
+        self.assertEqual(submit({"proveedor": "groq"}).json()["duracion_ms"], 500)
+        self.assertEqual(submit({"proveedor": "groq", "modo": "unsafe"}).status_code, 422)
+        self.assertEqual(submit({"proveedor": "groq", "modo": ["academico", "extendido"]}).status_code, 422)
+        self.assertEqual(adapter.interpret.await_count, 2)
+
+class GroqDiagnostics(unittest.IsolatedAsyncioTestCase):
+    def adapter(self, output, text="Muévete hacia enfrente a la derecha", budget=12):
+        stt = AsyncMock(return_value=NS(text=text))
+        chat = AsyncMock(side_effect=output)
+        client = NS(audio=NS(transcriptions=NS(create=stt)), chat=NS(completions=NS(create=chat)))
+        return GroqAdapter(client, "whisper-large-v3-turbo", "openai/gpt-oss-20b", budget), stt, chat
+
+    def choice(self, content, finish="stop"):
+        return NS(choices=[NS(finish_reason=finish, message=NS(content=content, reasoning="private-reasoning"))])
+
+    async def test_retry_reuses_transcription_once_and_increases_only_output_budget(self):
+        adapter, stt, chat = self.adapter([self.choice('{"codigo":', "length"), self.choice('{"codigo":9}')])
+        with self.assertLogs("uvicorn.error", "WARNING") as logs:
+            intent, transcript = await adapter.interpret(b"test-microphone")
+        self.assertEqual(intent.codigo, 9)
+        self.assertEqual(transcript, "Muévete hacia enfrente a la derecha")
+        stt.assert_awaited_once()
+        self.assertEqual(chat.await_count, 2)
+        first, second = [call.kwargs for call in chat.await_args_list]
+        self.assertEqual(first["messages"], second["messages"])
+        self.assertEqual((first["max_completion_tokens"], second["max_completion_tokens"]), (384, 768))
+        self.assertEqual(first["reasoning_effort"], "low")
+        self.assertFalse(first["include_reasoning"])
+        self.assertEqual(first["response_format"]["json_schema"]["schema"]["required"], ["codigo"])
+        self.assertIn("respuesta_truncada", logs.output[0])
+        self.assertNotIn("private-reasoning", logs.output[0])
+        self.assertNotIn("enfrente", logs.output[0])
+
+    async def test_response_categories_and_exhaustion(self):
+        for raw, finish, category, count in (
+            ("{", "stop", "json_malformado", 2),
+            ("", "stop", "respuesta_vacia", 2),
+            ("{}", "stop", "esquema_incompatible", 1),
+            ('{"codigo": 9, "duracion_ms": 500}', "stop", "esquema_incompatible", 1),
+            ('{"codigo":true}', "stop", "pydantic", 1),
+            ('{"codigo":9}', "length", "respuesta_truncada", 2),
+            ('{"codigo":9}', "content_filter", "finalizacion_inesperada", 1),
+        ):
+            with self.subTest(category=category):
+                adapter, stt, chat = self.adapter([self.choice(raw, finish)] * 2)
+                with self.assertRaises(ProviderFailure) as failure:
+                    await adapter.interpret(b"sample")
+                self.assertEqual(failure.exception.category, category)
+                self.assertEqual(failure.exception.status, 200)
+                self.assertEqual(failure.exception.finish, finish)
+                self.assertEqual(chat.await_count, count)
+                stt.assert_awaited_once()
+
+    async def test_http_schema_quota_credentials_and_permissions(self):
+        for status, code, param, category, count in (
+            (400, "json_validate_failed", None, "salida_estructurada_rechazada", 2),
+            (400, None, "response_format", "esquema_incompatible", 1),
+            (429, None, None, "cuota", 1),
+            (401, None, None, "credenciales", 1),
+            (403, None, None, "permisos", 1),
+            (503, None, None, "http_proveedor", 1),
+            (408, None, None, "timeout", 1),
+        ):
+            error = RuntimeError("secret-error-body")
+            error.status_code = status
+            error.body = {"error": {"code": code, "param": param, "message": "secret-error-body"}}
+            adapter, _, chat = self.adapter([error, error])
+            with self.subTest(status=status, code=code), self.assertRaises(ProviderFailure) as failure:
+                await adapter.classify("Avanzar")
+            self.assertEqual(failure.exception.metadata()["http_proveedor"], status)
+            self.assertEqual(failure.exception.category, category)
+            self.assertNotIn("secret-error-body", str(failure.exception.metadata()))
+            self.assertEqual(chat.await_count, count)
+
+    async def test_budget_and_stt_failure_do_not_restart_audio(self):
+        adapter, stt, chat = self.adapter([], budget=.01)
+
+        async def stalls(**kwargs):
+            await asyncio.sleep(1)
+
+        chat.side_effect = stalls
+        with self.assertRaises(ProviderFailure) as failure:
+            await adapter.interpret(b"sample")
+        self.assertEqual((failure.exception.stage, failure.exception.category), ("clasificacion", "timeout"))
+        stt.assert_awaited_once()
+        chat.assert_awaited_once()
+        stt.side_effect = TimeoutError()
+        with self.assertRaises(ProviderFailure) as failure:
+            await adapter.interpret(b"sample")
+        self.assertEqual((failure.exception.stage, failure.exception.category), ("transcripcion", "timeout"))
+        chat.assert_awaited_once()
+
+    async def test_text_preflight_does_not_spend_chat_on_invalid_or_disallowed_text(self):
+        adapter, stt, chat = self.adapter([self.choice('{"codigo":null}'), self.choice('{"codigo":2}')])
+        for text, allowed, reason in (
+            ("No avances", set(NAMES), "intencion_no_verificable"),
+            ("Avanza doce segundos", set(NAMES), "duracion_fuera_rango"),
+            ("Avanza", {0}, "sin_permiso"),
+        ):
+            proposal, diagnosis = await interpret_groq_text(adapter, text, allowed, "extendido")
+            self.assertFalse(proposal.valido)
+            self.assertEqual(diagnosis, reason)
+        chat.assert_not_awaited()
+        for reason in ("rechazo_modelo", "discrepancia_semantica"):
+            proposal, diagnosis = await interpret_groq_text(adapter, "Avanza", set(NAMES), "extendido")
+            self.assertFalse(proposal.valido)
+            self.assertEqual(diagnosis, reason)
+        self.assertEqual(chat.await_count, 2)
+        stt.assert_not_awaited()
+
+    async def test_voice_and_cli_agree_for_new_phrases_and_short_or_long_text(self):
+        cases = [
+            ("Avanzar", 1, 5000), ("Retroceder", 2, 5000),
+            ("Avanza hacia adelante por cinco segundos", 1, 5000),
+            ("Muévete hacia enfrente a la derecha", 9, 5000),
+            ("Desplázate hacia atrás durante siete segundos", 2, 7000),
+            ("Échate en reversa hacia la derecha por tres segundos", 10, 3000),
+            ("Girar hacia adelante a la izquierda", 5, 5000),
+            ("Haz lo contrario a retroceder", 1, 5000),
+            ("Muévete en sentido opuesto a la izquierda", 8, 5000),
+            ("Haz lo contrario a avanzar hacia la derecha", 6, 5000),
+            ("Ve hacia el frente durante dos segundos y medio", 1, 2500),
+            ("Deja de moverte", 0, 0),
+            ("Por favor, te encargo que te muevas a mano izquierda y hacia enfrente durante dos segundos y medio.", 5, 2500),
+        ]
+        for phrase, code, duration in cases:
+            with self.subTest(phrase=phrase):
+                adapter, stt, chat = self.adapter([self.choice(json.dumps({"codigo": code}))] * 2, phrase)
+                voice = await adapter.transcribe(b"sound")
+                for text in (voice, phrase):
+                    result, diagnosis = await interpret_groq_text(adapter, text, set(NAMES), "extendido")
+                    self.assertIsNone(diagnosis)
+                    self.assertEqual((result.codigo, result.duracion_ms), (code, duration))
+                stt.assert_awaited_once()
+                self.assertEqual(chat.await_count, 2)
+
+
+class DiagnosticsHttp(unittest.TestCase):
+    def test_safe_http_metadata_and_rejection_header(self):
+        adapter = NS(interpret=AsyncMock(side_effect=[
+            ProviderFailure("clasificacion", "respuesta_truncada", "IncompleteCompletion", status=200, finish="length"),
+            (proposal(duration=5000), "Avanza"),
+            (proposal(code=2), "Avanza"),
+        ]))
+        client = TestClient(create_app(authorization=AsyncMock(return_value=(1, set(NAMES))),
+                                       providers={"groq": adapter}, decode=AsyncMock(return_value=b"wav")))
+
+        def send():
+            return client.post("/voice/interpret", headers=HEADERS, data={"proveedor": "groq"},
+                               files={"audio": ("voz.wav", b"sample", "audio/wav")})
+
+        with self.assertLogs("uvicorn.error", "WARNING") as logs:
+            first = send()
+            second = send()
+        self.assertEqual(first.status_code, 502)
+        self.assertEqual(first.headers["x-voice-diagnostic"], "clasificacion.respuesta_truncada")
+        self.assertIn("'finish_reason': 'length'", logs.output[0])
+        self.assertEqual(second.headers["x-voice-diagnostic"], "validacion.duracion_fuera_contrato")
+        result = send()
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.headers["x-voice-diagnostic"], "discrepancia_semantica")
+        self.assertFalse(result.json()["valido"])
+
+class GroqLoopbackDiagnostics(unittest.TestCase):
+    def test_lab_routes_share_voice_preflight_and_return_safe_rejection(self):
+        from backend.groq_lab import ORIGIN, create_lab
+
+        stt = AsyncMock(side_effect=[NS(text="Muévete hacia enfrente a la derecha"), NS(text="No avances")])
+        chat = AsyncMock(return_value=NS(choices=[NS(finish_reason="stop", message=NS(content='{"codigo":9}'))]))
+        sdk = NS(audio=NS(transcriptions=NS(create=stt)), chat=NS(completions=NS(create=chat)))
+        adapter = GroqAdapter(sdk, "whisper-large-v3-turbo", "openai/gpt-oss-20b")
+        client = TestClient(create_lab(adapters={"groq": adapter}), base_url=ORIGIN, client=("127.0.0.1", 55000))
+
+        def send(origin):
+            return client.post("/voice/lab/interpret", headers={"Origin": origin},
+                               data={"proveedor": "groq", "modo": "extendido"},
+                               files={"audio": ("voz.wav", wav(), "audio/wav")})
+
+        self.assertEqual(send("https://other.invalid").status_code, 403)
+        self.assertEqual(send(ORIGIN).json()["duracion_ms"], 5000)
+        denied = send(ORIGIN)
+        self.assertEqual(denied.status_code, 200)
+        self.assertFalse(denied.json()["valido"])
+        self.assertEqual(denied.headers["x-voice-diagnostic"], "intencion_no_verificable")
+        self.assertEqual(stt.await_count, 2)
+        chat.assert_awaited_once()
+
+class ComposedIntentTests(unittest.IsolatedAsyncioTestCase):
+    async def test_independent_axes_and_indirect_functions_agree_with_classification(self):
+        corpus = ExtendedSemantics.cases
+        for phrase, code, duration in corpus["composed"]:
+            with self.subTest(phrase=phrase):
+                adapter = NS(classify=AsyncMock(return_value=Intent(codigo=code)))
+                result, reason = await interpret_groq_text(adapter, phrase, set(NAMES), "extendido")
+                self.assertIsNone(reason)
+                self.assertEqual((result.codigo, result.duracion_ms), (code, duration))
+                adapter.classify.assert_awaited_once_with(phrase)
+
+    async def test_ambiguous_sequence_and_permission_blocks_remain(self):
+        adapter = NS(classify=AsyncMock())
+        for phrase in ExtendedSemantics.cases["compound_rejected"]:
+            with self.subTest(phrase=phrase):
+                result, reason = await interpret_groq_text(adapter, phrase, set(NAMES), "extendido")
+                self.assertFalse(result.valido)
+                self.assertIsNotNone(reason)
+        diagonal, reason = await interpret_groq_text(adapter, "Haz lo contrario de avanzar y ve al lado opuesto de la izquierda",
+                                                     {0, 2, 10}, "extendido")
+        self.assertFalse(diagonal.valido)
+        self.assertEqual(reason, "sin_permiso")
+        lights, reason = await interpret_groq_text(adapter, "Haz lo contrario de apagar las luces", {0}, "extendido")
+        self.assertFalse(lights.valido)
+        self.assertEqual(reason, "sin_permiso")
+        adapter.classify.assert_not_awaited()

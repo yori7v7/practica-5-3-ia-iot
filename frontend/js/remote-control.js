@@ -1,7 +1,7 @@
 import { ApiError } from './api-client.js';
 import { apiDetail } from './lab-session.js';
 import { eligibleForRemote } from './security.js';
-import { isPulse } from './command-controller.js';
+import { allowedDuration, isPulse } from './command-controller.js';
 import { COMMANDS, STOP } from './config.js';
 import { Correlation } from './correlation.js';
 import { TEST_VEHICLE, TRANSPORT } from './remote-config.js';
@@ -38,8 +38,8 @@ export class RemoteControl {
     this.onChange();
   }
 
-  send(code, duration, source) {
-    if (!this.remote || this.busy || !eligibleForRemote(code, source, this.lab)) return false;
+  send(code, duration, source, mode = 'academico') {
+    if (!this.remote || this.busy || !allowedDuration(code, duration, mode) || !eligibleForRemote(code, source, this.lab)) return false;
     this.start(code, duration);
     return true;
   }
@@ -47,6 +47,7 @@ export class RemoteControl {
   stop(reason, explicit = false) {
     clearTimeout(this.pulse);
     this.pulse = null;
+    this.pulseEndsAt = null;
     if (this.stopPending || this.flight?.code === STOP || (!explicit && !this.risk && !this.flight)) return;
     this.generation++;
     this.stopPending = explicit || this.risk;
@@ -94,8 +95,10 @@ export class RemoteControl {
       if (code !== STOP) {
         this.risk = true;
         if (isPulse(code)) {
+          this.pulseEndsAt = performance.now() + duration;
           this.pulse = setTimeout(() => {
             this.pulse = null;
+            this.pulseEndsAt = null;
             // Normal fin de pulso. Si REST sigue pendiente, serializar STOP sin reenviar.
             this.stopPending = true;
             this.flushStop();

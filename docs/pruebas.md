@@ -56,3 +56,13 @@ Estas suites no enviaron grabaciones ni consumieron cuota de Groq. La comprobaci
 | Error REST, WSS caído o autorización revocada | Desarme, propuesta invalidada y STOP si corresponde y REST sigue disponible. Recuperación sin rearme automático. |
 | REST + WSS + CONTROL | HTTP 200, trama correlacionada, historial y STOP. Actuación física no evaluada. |
 | Teclado, contraste y móvil físico | Revisar foco, etiquetas, alertas, lectura de JSON y botón DETENER sin desplazamiento excesivo. |
+
+## Cierre funcional definitivo
+
+Tras las correcciones de voz extendida, el usuario reportó ocho pruebas correctas con Groq real y micrófono físico, sin nuevos 502 reportados en esa ronda y con una mejora percibida de velocidad. La ronda humana final confirmó las ocho pruebas de composición semántica. Esta observación no equivale a una medición de latencia ni garantiza ausencia de futuros fallos del proveedor.
+
+El cierre conserva los 13 comandos, duración extendida de 500 a 10000 ms con 5000 ms por defecto, modo académico, confirmación, STOP y DEMO_ORIGINAL local. Se corrigieron las causas reproducibles del 502 genérico: la clasificación de Groq emite solo el código, la aplicación diferencia JSON mal formado, validación, respuestas truncadas, HTTP, timeout y cuota, y solo permite un segundo intento de clasificación cuando procede. Los rechazos semánticos siguen separados de errores del proveedor.
+
+Se reejecutaron 81 pruebas automatizadas sin cuota: 37 Python, 22 Node y 22 Playwright. La auditoría adicional local probó 20 variantes aceptadas generadas al variar ambos ejes, el orden, la oposición y el tiempo, y seis contraejemplos. «Haz lo contrario de avanzar y ve al lado opuesto de la derecha» devolvió código 6 y 5000 ms en modo extendido.
+
+[Actualización final y pendientes en CONTROL](actualizacion-final.md) · [Diagnóstico de Groq](diagnostico-groq.md) · [Matriz de semántica](voz-extendida.md)

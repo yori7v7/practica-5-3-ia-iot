@@ -51,9 +51,27 @@ for (const [name, message] of [
 }
 
 test('flujo completo simulado con captura sintética y WSS de laboratorio', async ({ page }) => {
+  await simulatedRemote(page, 'academico');
+});
+
+test('flujo extendido simulado mantiene correlación y envía un único STOP', async ({ page }) => {
+  await page.clock.install();
+  await simulatedRemote(page, 'extendido');
+});
+
+async function simulatedRemote(page, mode) {
   const network = [];
   page.on('request', request => { if (!request.url().startsWith('http://127.0.0.1:4173/')) network.push(request.url()); });
   await page.addInitScript(() => {
+    // El temporizador de la UI puede avanzar antes del primer fragmento del codificador.
+    window.MediaRecorder = class extends window.MediaRecorder {
+      constructor(...args) {
+        super(...args);
+        this.addEventListener('dataavailable', event => {
+          if (event.data.size) window.testRecorderHasAudio = true;
+        });
+      }
+    };
     navigator.mediaDevices.getUserMedia = async () => {
       const context = new AudioContext();
       await context.resume();
@@ -73,21 +91,30 @@ test('flujo completo simulado con captura sintética y WSS de laboratorio', asyn
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await page.getByRole('button', { name: 'Comprobar servicios' }).click();
   await expect(page.locator('#ws-status')).toHaveText('Disponible · simulado');
+  await page.getByLabel('Modo de movimiento').selectOption(mode);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Habilitar modo remoto' }).click();
   await expect(page.locator('#test-button')).toBeDisabled();
   await page.getByRole('button', { name: 'Grabar' }).click();
   await expect(page.locator('#elapsed')).not.toHaveText('0.0 s');
+  await page.waitForFunction(() => window.testRecorderHasAudio === true);
   await page.getByRole('button', { name: 'Finalizar' }).click();
   await expect(page.locator('#intent')).toHaveText('AVANZAR_DERECHA');
+  await expect(page.locator('#duration')).toHaveText(mode === 'extendido' ? '5000 ms' : '500 ms');
   expect(await page.evaluate(() => window.testMicrophone.getTracks().every(track => track.readyState === 'ended'))).toBe(true);
   await page.getByRole('button', { name: 'Confirmar propuesta' }).click();
   await expect(page.locator('#console')).toContainText('HTTP 200 · AVANZAR_DERECHA aceptado');
   await expect(page.locator('#console')).toContainText('AVANZAR_DERECHA · Evento compatible');
+  if (mode === 'extendido') {
+    await expect(page.locator('#record')).toBeDisabled();
+    await expect(page.locator('#countdown')).not.toHaveText('—');
+    await page.clock.fastForward(5100);
+  }
   await expect(page.locator('#http')).toContainText('HTTP 200 · DETENER');
+  await expect(page.locator('#console li').filter({ hasText: /HTTP 200 · DETENER aceptado/ })).toHaveCount(1);
   await expect(page.locator('#event')).toContainText('DETENER');
   expect(network).toEqual([]);
-});
+}
 
 test('cambiar de proveedor o perder visibilidad invalida la propuesta', async ({ page }) => {
   await page.goto('/');
@@ -104,4 +131,73 @@ test('cambiar de proveedor o perder visibilidad invalida la propuesta', async ({
   });
   await expect(page.locator('#state')).toHaveText('DESARMADO');
   await expect(page.locator('#confirm')).toBeDisabled();
+});
+
+test('extendido muestra cuenta regresiva y no admite otra orden mientras corre', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  const selector = page.getByLabel('Modo de movimiento');
+  await expect(selector).toHaveValue('academico');
+  await selector.selectOption('extendido');
+  await page.locator('#test-text').fill('Haz lo contrario a retroceder durante cuatro segundos');
+  await page.locator('#test-button').click();
+  await expect(page.locator('#intent')).toHaveText('AVANZAR');
+  await expect(page.locator('#duration')).toHaveText('4000 ms');
+  await page.locator('#confirm').click();
+  await expect(selector).toBeDisabled();
+  await expect(page.locator('#record')).toBeDisabled();
+  await expect(page.locator('#test-button')).toBeDisabled();
+  await expect(page.locator('#countdown')).toHaveText(/^\d\.\d s$/);
+  await page.clock.fastForward(4100);
+  await expect(page.locator('#state')).toHaveText('DESARMADO');
+  await expect(page.locator('#countdown')).toHaveText('—');
+  await expect(page.locator('#console')).toContainText('DETENER · fin de pulso local simulado');
+});
+
+test('cambiar de modo invalida propuestas y STOP trabaja durante el extendido', async ({ page }) => {
+  await page.goto('/');
+  const mode = page.getByLabel('Modo de movimiento');
+  await page.locator('#test-text').fill('Girar a la derecha');
+  await page.locator('#test-button').click();
+  await expect(page.locator('#duration')).toHaveText('500 ms');
+  await mode.selectOption('extendido');
+  await expect(page.locator('#confirm')).toBeDisabled();
+  await page.locator('#test-button').click();
+  await expect(page.locator('#duration')).toHaveText('5000 ms');
+  await page.locator('#confirm').click();
+  await expect(page.locator('#countdown')).not.toHaveText('—');
+  await page.locator('#stop').click();
+  await expect(page.locator('#state')).toHaveText('DESARMADO');
+  await expect(page.locator('#countdown')).toHaveText('—');
+  await expect(page.locator('#http')).toHaveText('Sin solicitud');
+});
+
+test('ocultar la pestaña cancela una orden extendida activa', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Modo de movimiento').selectOption('extendido');
+  await page.locator('#test-text').fill('Avanzar por 10 segundos');
+  await page.locator('#test-button').click();
+  await page.locator('#confirm').click();
+  await expect(page.locator('#countdown')).not.toHaveText('—');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(page.locator('#countdown')).toHaveText('—');
+  await expect(page.locator('#state')).toHaveText('DESARMADO');
+  await expect(page.locator('#feedback')).toContainText('Pantalla oculta');
+});
+
+test('la confirmación de LUCES nombra la alternancia y conserva el pulso discreto', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#test-text').fill('Haz lo contrario de apagar las luces');
+  await page.locator('#test-button').click();
+  await expect(page.locator('#intent')).toHaveText('LUCES · Alternar faros');
+  await expect(page.locator('#duration')).toHaveText('0 ms');
+  const confirm = page.getByRole('button', { name: 'Confirmar alternancia de faros' });
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await expect(page.locator('#console')).toContainText('Acción local simulada · LUCES');
+  await expect(page.locator('#countdown')).toHaveText('—');
+  await expect(confirm).toBeDisabled();
 });

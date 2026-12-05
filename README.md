@@ -83,7 +83,7 @@ Groq documenta STT, JSON estricto y cuotas Free para estos modelos. Gemini docum
 | Activa la demostración | 64 | DEMO_ORIGINAL, exclusivamente local |
 | Toca el claxon | 128 | CLAXON |
 
-Los desplazamientos y el claxon usan una ventana lógica de 500 a 1000 ms y STOP al finalizar. Las funciones discretas tienen duración cero. Para LUCES (16), cero indica una solicitud discreta de cambio de luces. No programa un pulso ni un DETENER automático. La propuesta no representa el estado previo o resultante de los faros. Para una solicitud inválida el resultado es `{"valido":false,"transcripcion":"","codigo":null,"duracion_ms":0}`, con transcripción si está disponible. Las diagonales requieren ambas capacidades y los pulsos requieren DETENER autorizado.
+El modo académico conserva pulsos lógicos de 500 a 1000 ms. El modo extendido admite 500 a 10000 ms solo para las ocho direcciones, con 5000 ms por defecto. El claxon conserva su rango original. Los pulsos terminan con una orden lógica de DETENER. Las funciones discretas tienen duración cero. Para LUCES (16), cero indica una solicitud discreta de cambio de luces. No programa un pulso ni un DETENER automático. La propuesta no representa el estado previo o resultante de los faros. Para una solicitud inválida el resultado es `{"valido":false,"transcripcion":"","codigo":null,"duracion_ms":0}`, con transcripción si está disponible. Las diagonales requieren ambas capacidades y los pulsos requieren DETENER autorizado.
 
 ## Seguridad y verificación
 
@@ -96,7 +96,7 @@ Se limitan seis interpretaciones por comprador por minuto y una concurrente por 
     npm run test:browser
     & .\backend\.venv\Scripts\python.exe -m scripts.platform contracts
 
-[Contratos e inventario](docs/contratos.md) · [Pruebas y ensayo posterior](docs/pruebas.md) · [Propuesta EC2 y Pages](docs/despliegue.md)
+[Semántica, duración extendida y matriz humana](docs/voz-extendida.md) · [Diagnóstico Groq y prueba escrita](docs/diagnostico-groq.md) · [Contratos e inventario](docs/contratos.md) · [Pruebas y ensayo posterior](docs/pruebas.md) · [Actualización final EC2 y Pages](docs/actualizacion-final.md)
 
 En la integración futura, CONTROL puede arbitrar de manera exclusiva voz, joystick, visión y sensores. Antes de transferir el control, invalida las propuestas, inicia STOP con la fuente anterior y verifica su resultado. Si queda incierto, permanece desarmado. La nueva fuente requiere habilitación humana.
 

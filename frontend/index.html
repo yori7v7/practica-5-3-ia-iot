@@ -70,6 +70,12 @@
         <div class="section-head"><div><p class="eyebrow">REVISIÓN HUMANA</p><h2 id="proposal-title">Propuesta</h2></div>
           <span id="state" role="status" class="state">DESARMADO</span>
         </div>
+        <label class="movement-setting" for="movement-mode">Modo de movimiento</label>
+        <select id="movement-mode" class="form-select movement-choice" aria-describedby="movement-help">
+          <option value="academico">Académico · 500–1000 ms</option>
+          <option value="extendido">Extendido · 0.5–10 s</option>
+        </select>
+        <p id="movement-help" class="help movement-help"></p>
         <p class="field-label">Transcripción</p>
         <p id="transcript" class="transcript">Sin transcripción</p>
         <dl class="proposal-data">
@@ -77,6 +83,7 @@
           <div><dt>Código</dt><dd id="code">—</dd></div>
           <div><dt>Duración</dt><dd id="duration">—</dd></div>
         </dl>
+        <p class="movement-countdown">Cuenta regresiva <output id="countdown" aria-live="off">—</output></p>
         <pre id="json" aria-label="JSON de la propuesta" tabindex="0">Sin propuesta</pre>
         <div class="controls">
           <button id="confirm" class="btn btn-action" type="button" disabled>Confirmar propuesta</button>

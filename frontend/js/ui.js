@@ -9,7 +9,10 @@ export const disable = (id, value) => { byId(id).disabled = Boolean(value); };
 
 export function renderProposal(proposal, source = '') {
   set('transcript', proposal?.transcripcion || 'Sin transcripción');
-  set('intent', proposal?.valido ? COMMANDS[proposal.codigo].name : proposal ? 'Sin orden válida' : '—');
+  const lights = proposal?.valido && proposal.codigo === 16;
+  set('intent', lights ? 'LUCES · Alternar faros' : proposal?.valido ? COMMANDS[proposal.codigo].name
+    : proposal ? 'Sin orden válida' : '—');
+  set('confirm', lights ? 'Confirmar alternancia de faros' : 'Confirmar propuesta');
   set('code', proposal?.codigo ?? '—');
   set('duration', proposal ? `${proposal.duracion_ms} ms` : '—');
   set('json', proposal ? JSON.stringify(proposal, null, 2) : 'Sin propuesta');

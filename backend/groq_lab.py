@@ -4,7 +4,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -48,7 +48,7 @@ def create_lab(*, adapters=None):
         }}
 
     @app.post("/voice/lab/interpret", response_model=Proposal)
-    async def interpret(request: Request):
+    async def interpret(request: Request, response: Response):
         nonlocal active
         now = time.monotonic()
         while calls and now - calls[0] >= 60:
@@ -58,7 +58,7 @@ def create_lab(*, adapters=None):
         calls.append(now)
         active = True
         try:
-            return await interpret_audio(request, groq, set(NAMES), checks)
+            return await interpret_audio(request, groq, set(NAMES), checks, response=response)
         finally:
             active = False
 

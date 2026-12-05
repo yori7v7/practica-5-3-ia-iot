@@ -1,15 +1,54 @@
-[
-  [0, "Detente", "detente|detengase|deten(?:te| el vehiculo)?|para(?:te| el vehiculo)?|pare|alto|frena|frene|stop"],
-  [1, "Avanza un poquito", "avanza|avance|adelante|(?:ve|vaya|muevete|muevase|sigue|avanza|avance) (?:hacia |para )?(?:adelante|delante|al frente)"],
-  [2, "Échate para atrás", "retrocede|retroceda|reversa|atras|(?:ve|vaya|echate|muevete|retrocede|retroceda) (?:para |hacia )?atras|da marcha atras"],
-  [4, "Gira a la izquierda", "(?:gira|gire|dobla|doble|voltea|ve) (?:a|hacia) la izquierda|izquierda"],
-  [5, "Avanza hacia la izquierda", "(?:avanza|avance|(?:avanza|avance|ve|vaya|muevete) (?:hacia |para )?(?:adelante|delante|al frente)(?: y)?) (?:a|hacia) la izquierda|(?:avanza|avance) en diagonal (?:a|hacia) la izquierda"],
-  [6, "Retrocede a la izquierda", "(?:retrocede|retroceda|(?:ve|vaya|echate|retrocede|retroceda) (?:hacia |para )?atras(?: y)?) (?:a|hacia) la izquierda|(?:retrocede|retroceda) en diagonal (?:a|hacia) la izquierda"],
-  [8, "Gira a la derecha", "(?:gira|gire|dobla|doble|voltea|ve) (?:a|hacia) la derecha|derecha"],
-  [9, "Ve hacia delante y a la derecha", "(?:avanza|avance|(?:avanza|avance|ve|vaya|muevete) (?:hacia |para )?(?:adelante|delante|al frente)(?: y)?) (?:a|hacia) la derecha|(?:avanza|avance) en diagonal (?:a|hacia) la derecha"],
-  [10, "Retrocede hacia la derecha", "(?:retrocede|retroceda|(?:ve|vaya|echate|retrocede|retroceda) (?:hacia |para )?atras(?: y)?) (?:a|hacia) la derecha|(?:retrocede|retroceda) en diagonal (?:a|hacia) la derecha"],
-  [16, "Prende las luces", "(?:prende|prenda|enciende|encienda|activa|alterna|cambia) (?:las luces|los faros)"],
-  [32, "Cambia la velocidad", "(?:cambia|cambie|alterna|ajusta) (?:la velocidad|el modo de velocidad)"],
-  [64, "Activa la demostración", "(?:activa|active|inicia|inicie|ejecuta) la (?:demo|demostracion)(?: original)?"],
-  [128, "Toca el claxon", "(?:toca|toque|suena|activa|haz sonar) (?:el claxon|la bocina|la corneta)|pita"]
-]
+{
+  "parts": {
+    "forward": "(?:avanz(?:a|as|ar)|avanc(?:e|es))",
+    "back": "(?:retroced(?:e|a|as|er)|recula|recule|recular)",
+    "go": "(?:ve|vaya|ir|muevete|muevase|moverse|(?:te |se )?muev(?:a|as)|desplaz(?:ate|arse)|desplacese|(?:te |se )?desplac(?:e|es)|echate|echese|echarse|vete|dale|prosigue|sigue|arranca)",
+    "turn": "(?:gir(?:a|e|es|ar)|dobl(?:a|e|es|ar)|volte(?:a|e|ar)|vira|vire|virar|da vuelta|dar vuelta)",
+    "ahead": "(?:(?:hacia |para |pa'? )?(?:adelante|delante|enfrente)|hacia el frente|al frente|de frente)",
+    "behind": "(?:(?:hacia |para |pa'? )?atras|en reversa|de reversa|marcha atras)",
+    "left": "(?:(?:a|hacia|para|pa'?) la izquierda|a mano izquierda|al lado izquierdo|del lado izquierdo|a tu izquierda)",
+    "right": "(?:(?:a|hacia|para|pa'?) la derecha|a mano derecha|al lado derecho|del lado derecho|a tu derecha)"
+  },
+  "commands": [
+    [0, "Detente", "deten(?:te|gase|er| el vehiculo)?|para(?:te|r| el vehiculo)?|pare|alto|fren(?:a|e|ar)|stop|(?:deja|deje|dejes|dejar) de (?:moverte|moverse|avanzar|retroceder)|(?:quedate|quedese) quiet[oa]"],
+    [1, "Avanza un poquito", "{forward}|{ahead}|(?:{go}|{forward}) {ahead}"],
+    [2, "Échate para atrás", "{back}|{behind}|reversa|(?:{go}|{back}) {behind}|(?:da|dale|dar|mete|metele) (?:marcha atras|reversa)"],
+    [4, "Girar a la izquierda", "izquierda|{left}|(?:{go}|{turn}) {left}"],
+    [5, "Girar hacia adelante a la izquierda", "(?:{forward}|(?:{forward}|{go}|{turn}) {ahead})(?: en diagonal)?(?: y)? {left}|(?:{forward}|{go}|{turn}) {left}(?: y)? {ahead}"],
+    [6, "Retroceder hacia la izquierda", "(?:{back}|(?:{back}|{go}|{turn}) {behind})(?: en diagonal)?(?: y)? {left}|(?:{back}|{go}|{turn}) {left}(?: y)? {behind}"],
+    [8, "Girar a la derecha", "derecha|{right}|(?:{go}|{turn}) {right}"],
+    [9, "Ve hacia delante y a la derecha", "(?:{forward}|(?:{forward}|{go}|{turn}) {ahead})(?: en diagonal)?(?: y)? {right}|(?:{forward}|{go}|{turn}) {right}(?: y)? {ahead}"],
+    [10, "Retroceder hacia la derecha", "(?:{back}|(?:{back}|{go}|{turn}) {behind})(?: en diagonal)?(?: y)? {right}|(?:{back}|{go}|{turn}) {right}(?: y)? {behind}"],
+    [16, "Prende las luces", "(?:se alternen|se cambien|prend(?:e|a|er)|enciend(?:e|a)|encender|activ(?:a|e|ar)|altern(?:a|e|ar)|cambi(?:a|e|ar)) (?:las luces|los faros)"],
+    [32, "Cambia la velocidad", "(?:se cambie|cambi(?:a|e|ar)|altern(?:a|e|ar)|ajust(?:a|e|ar)) (?:la velocidad|el modo de velocidad)"],
+    [64, "Activa la demostración", "(?:se inicie|activ(?:a|e|ar)|inici(?:a|e|ar)|ejecut(?:a|e|ar)|muestr(?:a|e)|mostrar) la (?:demo|demostracion)(?: original)?"],
+    [128, "Toca el claxon", "(?:toc(?:a|ar)|toque|suen(?:a|e)|sonar|activ(?:a|e|ar)|haz sonar) (?:el claxon|la bocina|la corneta)|pit(?:a|e|ar)"]
+  ],
+  "syntax": {
+    "lateral_opposition": "(?:^| )(?:(?:hacia el|al|por el|para el) lado|en (?:direccion|sentido)) (?:contrari[oa]|opuest[oa]) (?:a|de) la (izquierda|derecha)$",
+    "light_reference": "(?:apag(?:a|ar|ue)|desactiv(?:a|ar|e)) (?:las luces|los faros)",
+    "courtesy": "(?:por favor|porfa|porfis)",
+    "intensity": "(?:un poquito|un poco|un pelin|un tantito|tantito|ligeramente|suavemente|despacito)",
+    "directive": "^(?:quiero que|necesito que|te pido que|te encargo que|favor de|haz que|haga que) ",
+    "opposition": "^(?:(?:haz|haga|hagas|hacer) lo (?:contrario|opuesto) (?:a|de) |(?:ve|vaya|vayas|muevete|te muevas|ir) en (?:direccion|sentido) (?:contrari[oa]|opuest[oa]) a )(?:la (?=(?:izquierda|derecha)$))?",
+    "time": "^(.*?) (?:(?:por|durante) )?(?:(\\d{1,5})(?:[.,](\\d{1,3}))?|({number})(?: (?:coma|punto) ({digit}(?: {digit}){0,2}))?) (milisegundos?|ms|segundos?|seg|s)( y medio)?$",
+    "word_amount": "(?:cero|medi[oa]|(?:(?:un|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez) )?mil(?: {underThousand})?|{underThousand})",
+    "digit": "(?:cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)",
+    "word_parts": {
+      "unit": "(?:un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)",
+      "underHundred": "(?:{unit}|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|veintiuno|veintidos|veintitres|veinticuatro|veinticinco|veintiseis|veintisiete|veintiocho|veintinueve|(?:treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)(?: y {unit})?)",
+      "underThousand": "(?:cien|{underHundred}|(?:ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos)(?: {underHundred})?)"
+    },
+    "numbers": {
+      "medio": 0.5, "media": 0.5, "un": 1, "uno": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4,
+      "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10,
+      "quinientos": 500, "seiscientos": 600, "setecientos": 700, "ochocientos": 800, "novecientos": 900,
+      "cero": 0, "once": 11, "doce": 12, "trece": 13, "catorce": 14, "quince": 15, "dieciseis": 16,
+      "diecisiete": 17, "dieciocho": 18, "diecinueve": 19, "veinte": 20, "veintiuno": 21, "veintidos": 22,
+      "veintitres": 23, "veinticuatro": 24, "veinticinco": 25, "veintiseis": 26, "veintisiete": 27, "veintiocho": 28,
+      "veintinueve": 29, "treinta": 30, "cuarenta": 40, "cincuenta": 50, "sesenta": 60, "setenta": 70,
+      "ochenta": 80, "noventa": 90, "cien": 100, "ciento": 100, "doscientos": 200, "trescientos": 300, "cuatrocientos": 400
+    },
+    "opposites": {"1": 2, "2": 1, "4": 8, "5": 10, "6": 9, "8": 4, "9": 6, "10": 5}
+  }
+}

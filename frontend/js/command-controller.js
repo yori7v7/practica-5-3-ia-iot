@@ -1,8 +1,10 @@
-import { COMMANDS, DEMO, STOP } from './config.js';
+import { COMMANDS, DEMO } from './config.js';
 
-export const isPulse = code => COMMANDS[code]?.kind === 'direction' || code === 128;
-export const allowedDuration = (code, duration) => Number.isInteger(duration) &&
-  (isPulse(code) ? duration >= 500 && duration <= 1000 : duration === 0);
+export const isDirection = code => COMMANDS[code]?.kind === 'direction';
+export const isPulse = code => isDirection(code) || code === 128;
+export const allowedDuration = (code, duration, mode = 'academico') =>
+  ['academico', 'extendido'].includes(mode) && Number.isInteger(duration) &&
+  (isPulse(code) ? duration >= 500 && duration <= (mode === 'extendido' && isDirection(code) ? 10000 : 1000) : duration === 0);
 
 export class CommandController {
   constructor({ change, now = Date.now, ttl = 30000 }) {

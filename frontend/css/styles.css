@@ -93,3 +93,9 @@ pre { min-height: 8rem; max-height: 13rem; }
   .login-fields { flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+.movement-setting { display: block; margin-bottom: .25rem; font-size: .82rem; }
+.movement-choice { max-width: 18rem; }
+.movement-help { margin: .35rem 0 .85rem; }
+.movement-countdown { display: flex; align-items: baseline; gap: .65rem; font-size: .85rem; color: var(--muted); }
+#countdown { color: var(--pink); font-variant-numeric: tabular-nums; font-weight: 650; }

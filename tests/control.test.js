@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
-import { checkedProposal, textProposal } from '../frontend/js/ai-client.js';
+import { checkedProposal, interpret, textProposal } from '../frontend/js/ai-client.js';
 import { catalogFor, safeDispatch } from '../frontend/js/api-client.js';
 import { CommandController } from '../frontend/js/command-controller.js';
 import { COMMANDS } from '../frontend/js/config.js';
@@ -20,7 +20,7 @@ const row = (code, id = 1000 + code) => ({ id_comando: id, id_vehiculo: 1,
 
 test('catálogo y frases de los trece comandos', () => {
   assert.equal(Object.keys(COMMANDS).length, 13);
-  for (const [code, phrase] of phrases) assert.equal(checkedProposal(textProposal(phrase, phrases)).codigo, code);
+  for (const [code, phrase] of phrases.commands) assert.equal(checkedProposal(textProposal(phrase, phrases)).codigo, code);
   assert.equal(textProposal('¡Por favor, échate para atrás!', phrases).codigo, 2);
 });
 
@@ -202,4 +202,103 @@ test('normalizacion de cortesía e intensidad en el laboratorio textual', () => 
   assert.equal(textProposal('Por favor, no avances un poquito.', phrases).valido, false);
   assert.equal(textProposal('¿Avanza hacia la derecha?', phrases).valido, false);
   assert.equal(textProposal('Encienda los faros, porfis.', phrases).duracion_ms, 0);
+});
+
+const corpus = JSON.parse(readFileSync(new URL('./fixtures/voice-cases.json', import.meta.url), 'utf8'));
+
+test('variantes de los 13 comandos y oposición para cada dirección', () => {
+  for (const [code, ...variants] of [...corpus.commands, ...corpus.opposition]) {
+    for (const text of variants) assert.equal(textProposal(text, phrases).codigo, code, text);
+  }
+});
+
+test('duración determinista en ambos modos y rechazo conservador', () => {
+  for (const [text, code, duration] of corpus.extended) {
+    const result = textProposal(text, phrases, 'extendido');
+    assert.equal(result.codigo, code, text);
+    assert.equal(checkedProposal(result, 'extendido').duracion_ms, duration, text);
+  }
+  for (const text of corpus.rejected) assert.equal(textProposal(text, phrases, 'extendido').valido, false, text);
+  assert.equal(textProposal('Avanzar por 1 segundo', phrases).duracion_ms, 1000);
+  assert.equal(textProposal('Avanzar por 1001 ms', phrases).valido, false);
+  assert.throws(() => checkedProposal({ ...good, duracion_ms: 5000 }));
+  assert.throws(() => checkedProposal({ ...good, codigo: 128, duracion_ms: 5000 }, 'extendido'));
+});
+
+test('STOP en modo extendido corta el plazo y nunca prolonga una orden', async t => {
+  const { remote, sent } = rig(() => {}, t);
+  assert.equal(remote.send(9, 5000, 'voice'), false);
+  assert.equal(remote.send(9, 10001, 'voice', 'extendido'), false);
+  assert.equal(remote.send(9, 10000, 'voice', 'extendido'), true);
+  await remote.settled();
+  assert.ok(remote.pulseEndsAt > performance.now() + 5000);
+  assert.equal(remote.send(9, 10000, 'voice', 'extendido'), false);
+  remote.exit('DETENER prioritario', { manual: true });
+  await remote.settled();
+  assert.deepEqual(sent, [9, 0]);
+  assert.equal(remote.pulseEndsAt, null);
+});
+
+test('vencer el plazo en pleno POST encola un único STOP tras la respuesta', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let accept;
+  const pending = new Promise(resolve => { accept = resolve; });
+  const { remote, sent } = rig(({ code }) => code === 9 ? pending : undefined, t);
+  assert.equal(remote.send(9, 4000, 'voice', 'extendido'), true);
+  await Promise.resolve();
+  assert.deepEqual(sent, [9]);
+  t.mock.timers.tick(3999);
+  assert.equal(remote.stopPending, false);
+  t.mock.timers.tick(1);
+  assert.equal(remote.stopPending, true);
+  assert.deepEqual(sent, [9]);
+  assert.equal(remote.send(1, 5000, 'voice', 'extendido'), false);
+  accept();
+  await remote.settled();
+  assert.deepEqual(sent, [9, 0]);
+  assert.equal(remote.busy, false);
+});
+
+test('revocar la sesión desarma y evita enviar con un permiso perdido', async t => {
+  const { remote, sent } = rig(() => {}, t);
+  remote.send(9, 10000, 'voice', 'extendido');
+  await remote.settled();
+  remote.lab.session = null;
+  remote.lab.stopBlocker = () => 'No hay sesión vigente.';
+  remote.exit('Sesión revocada.');
+  await remote.settled();
+  assert.deepEqual(sent, [9]);
+  assert.equal(remote.remote, false);
+  assert.equal(remote.pulseEndsAt, null);
+  assert.match(remote.http, /DETENER sin confirmación/);
+});
+
+test('el navegador conserva el diagnóstico y no reenvía audio ante un 502', async t => {
+  const response = new Response(JSON.stringify({ detail: 'Diagnóstico: clasificacion.respuesta_truncada.' }), { status: 502 });
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => response);
+  await assert.rejects(interpret(new Blob(['sample'], { type: 'audio/wav' }), 'groq', 'fake',
+                                 new AbortController().signal, 'extendido'), /502 .*respuesta_truncada/);
+  assert.equal(fetchMock.mock.callCount(), 1);
+});
+
+test('un rechazo HTTP 200 conserva el contrato y comunica el motivo', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json(
+    { valido: false, transcripcion: 'Avanza por diez segundos', codigo: null, duracion_ms: 0 },
+    { headers: { 'X-Voice-Diagnostic': 'duracion_fuera_rango' } },
+  ));
+  let diagnosis;
+  const result = await interpret(new Blob(['sample'], { type: 'audio/wav' }), 'groq', 'fake',
+                                 new AbortController().signal, 'academico', value => { diagnosis = value; });
+  assert.equal(result.valido, false);
+  assert.equal(diagnosis, 'duracion_fuera_rango');
+});
+
+test('composición por ejes, tiempos y funciones indirectas en el analizador textual', () => {
+  for (const [text, code, duration] of corpus.composed) {
+    const proposal = textProposal(text, phrases, 'extendido');
+    assert.equal(proposal.codigo, code, text);
+    assert.equal(proposal.duracion_ms, duration, text);
+  }
+  for (const text of corpus.compound_rejected) assert.equal(textProposal(text, phrases, 'extendido').valido, false, text);
+  assert.equal(textProposal(corpus.composed[2][0], phrases, 'academico').valido, false);
 });

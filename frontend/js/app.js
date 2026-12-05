@@ -16,10 +16,12 @@ const mock = simulated ? createLabFixture() : {};
 const click = (id, fn) => byId(id).addEventListener('click', fn);
 const listen = (id, event, fn) => byId(id).addEventListener(event, fn);
 const provider = () => byId('provider').value;
+const movementMode = () => byId('movement-mode').value;
 let health;
 let auxOK;
 let interpreting;
 let localPulse;
+let localPulseEndsAt;
 let expiry;
 let recording = false;
 let lastCatalog;
@@ -73,9 +75,15 @@ const audio = new AudioManager({
     interpreting = request;
     try {
       if (!simulated && health?.[provider()]?.configurado === false) throw new Error('Proveedor no configurado.');
+      const mode = movementMode();
       const result = simulated
-        ? checkedProposal({valido: true, transcripcion: 'Avanza hacia la derecha', codigo: 9, duracion_ms: 500})
-        : await interpret(blob, provider(), lab.session?.token, request.signal);
+        ? checkedProposal({valido: true, transcripcion: 'Avanza hacia la derecha', codigo: 9,
+          duracion_ms: mode === 'extendido' ? 5000 : 500}, mode)
+        : await interpret(blob, provider(), lab.session?.token, request.signal, mode, diagnostic => {
+          if (controller.current(requestGeneration) && /^[a-z_]{1,40}$/.test(diagnostic ?? "")) {
+            log("Validación de voz · " + diagnostic);
+          }
+        });
       if (!controller.current(requestGeneration)) return;
       log(simulated ? 'Transcripción fija del doble de IA' : 'Transcripción recibida del proveedor');
       showProposal(requestGeneration, result, 'voice');
@@ -103,6 +111,7 @@ function invalidate() {
   clearTimeout(localPulse);
   if (localPulse) log('DETENER · fin de pulso local simulado');
   localPulse = null;
+  localPulseEndsAt = null;
   byId('wave').classList.remove('live');
   set('capture-status', 'Micrófono cerrado');
   set('elapsed', '0.0 s');
@@ -147,7 +156,14 @@ async function diagnoseVoice() {
   render();
 }
 
+function renderCountdown() {
+  const deadline = localPulseEndsAt ?? transport.pulseEndsAt;
+  const value = deadline == null ? '—' : (Math.max(0, deadline - performance.now()) / 1000).toFixed(1) + ' s';
+  set('countdown', value);
+}
+
 function render() {
+  renderCountdown();
   const busy = transport.busy || ['GRABANDO', 'INTERPRETANDO', 'CONFIRMADO'].includes(controller.state);
   const entry = health?.[provider()];
   const mockLabel = value => simulated ? value + ' · simulado' : value;
@@ -167,6 +183,10 @@ function render() {
     busy ? 'Espera a que termine la orden activa.' : transport.needsStop ? 'DETENER quedó sin confirmar. Pulsa DETENER para reintentar manualmente.' : lab.remoteBlocker() || 'Condiciones de despacho verificadas.');
   set('privacy', simulated ? 'Captura de micrófono real. El laboratorio usa una frase fija y descarta el audio sin enviarlo.'
     : 'Máximo 8 s y 2 MB. Al finalizar, el audio se enviará a ' + (provider() === 'groq' ? 'Groq Cloud' : 'Gemini') + '.');
+  set('movement-help', movementMode() === 'extendido'
+    ? 'Direcciones · 5 s si no indicas un tiempo. La cuenta es lógica.'
+    : 'Direcciones · pulso predeterminado de 500 ms.');
+  disable('movement-mode', transport.busy || controller.state === 'CONFIRMADO');
   disable('record', busy);
   disable('finish', !recording);
   disable('cancel-audio', !['GRABANDO', 'INTERPRETANDO'].includes(controller.state));
@@ -207,6 +227,7 @@ click('cancel-audio', () => interrupt('Captura o interpretación cancelada.'));
 click('cancel-proposal', () => interrupt('Propuesta cancelada.'));
 click('stop', () => interrupt('DETENER prioritario.', { manual: true }));
 listen('provider', 'change', () => interrupt('Proveedor cambiado.'));
+listen('movement-mode', 'change', () => interrupt('Modo de movimiento cambiado.'));
 
 listen('text-form', 'submit', async event => {
   event.preventDefault();
@@ -222,7 +243,7 @@ listen('text-form', 'submit', async event => {
       if (!response.ok) throw new Error('Catálogo de frases no disponible.');
       phrases = await response.json();
     }
-    showProposal(generation, textProposal(text, phrases), 'text');
+    showProposal(generation, textProposal(text, phrases, movementMode()), 'text');
   } catch {
     if (controller.current(generation)) interrupt('Catálogo de frases no disponible.', { error: true });
   }
@@ -237,13 +258,15 @@ click('confirm', () => {
   if (!result) { interrupt('La propuesta caducó o perdió autorización.', { error: true }); return; }
   log('Confirmación humana · ' + COMMANDS[result.codigo].name);
   if (remote) {
-    if (!transport.send(result.codigo, result.duracion_ms, source)) interrupt('Envío bloqueado.', { error: true });
+    if (!transport.send(result.codigo, result.duracion_ms, source, movementMode())) interrupt('Envío bloqueado.', { error: true });
     return;
   }
   log('Acción local simulada · ' + COMMANDS[result.codigo].name);
   if (isPulse(result.codigo)) {
+    localPulseEndsAt = performance.now() + result.duracion_ms;
     localPulse = setTimeout(() => {
       localPulse = null;
+      localPulseEndsAt = null;
       log('DETENER · fin de pulso local simulado');
       controller.reset();
     }, result.duracion_ms);
@@ -285,6 +308,7 @@ addEventListener('pagehide', () => { interrupt('Página cerrada.'); startup.abor
 addEventListener('offline', () => lab.offline());
 addEventListener('resize', () => { if (!recording) waveform(); });
 setInterval(() => lab.check(transport.remote), 1000);
+setInterval(renderCountdown, 100);
 
 if (localGroq) disable('provider', true);
 log(localGroq ? 'Validación local de Groq real lista.' : simulated ? 'Laboratorio listo. Doble de IA con frase fija.' : 'Modo local listo.');
